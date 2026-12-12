@@ -30,10 +30,12 @@ using SanteDB.Core.Model.Constants;
 using SanteDB.Core.Model.Entities;
 using SanteDB.Core.Model.Interfaces;
 using SanteDB.Core.Model.Parameters;
+using SanteDB.Core.Model.Patch;
 using SanteDB.Core.Security;
 using SanteDB.Core.Services;
 using SanteDB.Rest.Common;
 using System;
+using System.Linq;
 
 namespace SanteDB.Rest.AMI
 {
@@ -201,6 +203,44 @@ namespace SanteDB.Rest.AMI
             else
             {
                 return base.Create(resourceType, data);
+            }
+        }
+
+        /// <inheritdoc/>
+        [UrlParameter(QueryControlParameterNames.HttpUpstreamParameterName, typeof(bool), "When true, forces this API to relay the caller's query to the configured upstream server")]
+        public override void Patch(string resourceType, string id, Patch body)
+        {
+            // Perform only on the external server
+            if (this.ShouldForwardRequest())
+            {
+                if (this.m_upstreamAvailabilityProvider.IsAvailable(Core.Interop.ServiceEndpointType.AdministrationIntegrationService))
+                {
+                    try
+                    {
+                        using (var restClient = this.CreateProxyClient())
+                        {
+                            restClient.Responded += (o, e) => RestOperationContext.Current.OutgoingResponse.SetETag(e.ETag);
+                            if (Guid.TryParse(id, out Guid uuid))
+                            {
+                                this.m_dataCachingService.Remove(uuid);
+                            }
+                            restClient.Patch<Patch>($"{resourceType}/{id}", RestOperationContext.Current.IncomingRequest.GetIfMatch().FirstOrDefault(), body);
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        this.m_traceSource.TraceError("Error performing online operation: {0}", e.InnerException);
+                        throw;
+                    }
+                }
+                else
+                {
+                    throw new FaultException(System.Net.HttpStatusCode.BadGateway);
+                }
+            }
+            else
+            {
+               base.Patch(resourceType, id, body);
             }
         }
 

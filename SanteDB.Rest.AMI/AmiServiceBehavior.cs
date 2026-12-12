@@ -257,7 +257,9 @@ namespace SanteDB.Rest.AMI
                             tagged.RemoveTag(SystemTagNames.DcdrRefetchTag);
                         }
                     }
-                    else
+                    else if(!(cacheResult is IdentifiedData idd) ||
+                        ifMatchHeader?.Contains(idd.Tag) == false ||
+                        ifNoneMatchHeader?.Contains(idd.Tag) == true)
                     {
                         throw new PreconditionFailedException();
                     }
