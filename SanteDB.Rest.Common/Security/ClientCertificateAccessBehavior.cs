@@ -167,7 +167,6 @@ namespace SanteDB.Rest.Common.Security
                 {
                     throw new InvalidOperationException("In order to use node authentication with X509 certificates a CertificateIdentityProvider must be configured");
                 }
-
                 var clientCertificate = request.ClientCertificate;
 
                 if (!String.IsNullOrEmpty(headerPem) && this.m_configuration.AllowClientHeader)
