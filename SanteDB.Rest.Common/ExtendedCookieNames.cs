@@ -35,5 +35,10 @@ namespace SanteDB.Rest.Common
         /// The name of the refresh cookie
         /// </summary>
         public const string RefreshCookieName = "_sbr";
+
+        /// <summary>
+        /// XSRF cookie name
+        /// </summary>
+        public const string XsrfCookieName = "_xsrf";
     }
 }

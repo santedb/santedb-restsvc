@@ -87,6 +87,12 @@ namespace SanteDB.Rest.Common
         /// Emit a privacy error whenever the data is masked or otherwise restricted
         /// </summary>
         public const string ThrowOnPrivacyViolation = "X-SanteDB-EmitPrivacyError";
-        
+
+        /// <summary>
+        /// Xsrf token
+        /// </summary>
+        public const string XsrfTokenHeader = "X-SanteDB-XsrfToken";
+
+
     }
 }

@@ -29,13 +29,16 @@ using SanteDB.Core.Security;
 using SanteDB.Core.Security.Claims;
 using SanteDB.Core.Security.Services;
 using SanteDB.Core.Services;
+using SanteDB.Rest.Common;
 using SanteDB.Rest.Common.Behaviors;
+using SanteDB.Rest.Common.Security;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net;
 
 namespace SanteDB.Rest.WWW
 {
@@ -51,6 +54,7 @@ namespace SanteDB.Rest.WWW
         private readonly AppletConfigurationSection m_configuration;
         private readonly IPolicyEnforcementService m_policyEnforcementSerivce;
         private readonly IAppletSolutionManagerService m_appletSolutionManager;
+        private readonly IXsrfTokenProvider m_xsrfProvider;
         private readonly ReadonlyAppletCollection m_serviceApplet;
 
         /// <summary>
@@ -61,6 +65,7 @@ namespace SanteDB.Rest.WWW
             this.m_configuration = ApplicationServiceContext.Current.GetService<IConfigurationManager>().GetSection<AppletConfigurationSection>();
             this.m_policyEnforcementSerivce = ApplicationServiceContext.Current.GetService<IPolicyEnforcementService>();
             this.m_appletSolutionManager = ApplicationServiceContext.Current.GetService<IAppletSolutionManagerService>();
+            this.m_xsrfProvider = ApplicationServiceContext.Current.GetService<IXsrfTokenProvider>();
             if (this.m_appletSolutionManager == null || String.IsNullOrEmpty(this.m_configuration?.DefaultApplet))
             {
                 this.m_serviceApplet = ApplicationServiceContext.Current.GetService<IAppletManagerService>().Applets;
@@ -130,7 +135,6 @@ namespace SanteDB.Rest.WWW
 
 
             // Navigate asset
-
             String appletPath = RestOperationContext.Current.IncomingRequest.Url.AbsolutePath;
             if (String.IsNullOrEmpty(appletPath) || "/".Equals(appletPath))
             {
@@ -149,16 +153,38 @@ namespace SanteDB.Rest.WWW
                 {
                     this.m_cacheApplets.TryAdd(appletPath, navigateAsset);
                 }
+            }
 
+            IXsrfToken xsrfToken = null;
+            if(navigateAsset.MimeType == "text/html" && navigateAsset.Name == "index.html" && 
+                (
+                    RestOperationContext.Current.IncomingRequest.Url.AbsolutePath == "/" ||
+                    RestOperationContext.Current.IncomingRequest.Url.AbsolutePath == "/index.html"
+                )
+            )
+            {
+                // XSRF Cookie check
+                var xsrfCookie = RestOperationContext.Current.IncomingRequest.Cookies[ExtendedCookieNames.XsrfCookieName];
+                // Attempt to lookup XSRF token info
+                if (xsrfCookie == null ||
+                    !this.m_xsrfProvider.TryGetXsrfToken(xsrfCookie.Value.ParseBase64UrlEncode(), out xsrfToken))
+                {
+                    xsrfToken = this.m_xsrfProvider?.CreateXsrfToken();
+                }
 
+                // Add XSRF cookie
+                RestOperationContext.Current.OutgoingResponse.AppendCookie(new Cookie(ExtendedCookieNames.XsrfCookieName, xsrfToken.Private?.Base64UrlEncode())
+                {
+                    HttpOnly = true
+                });
             }
 
             // Navigate policy?
             navigateAsset.Policies?.ForEach(o => this.m_policyEnforcementSerivce.Demand(o, AuthenticationContext.Current.Principal));
 
             var etag = $"W/{navigateAsset.Manifest.Info.Id}v{navigateAsset.Manifest.Info.Version};{ApplicationServiceContext.Current.ActivityUuid}/{lang}";
-
-            if (RestOperationContext.Current.IncomingRequest.Headers["If-None-Match"] == etag)
+            if (RestOperationContext.Current.IncomingRequest.Headers["If-None-Match"] == etag &&
+                xsrfToken == null)
             {
                 RestOperationContext.Current.OutgoingResponse.StatusCode = 304; // not modified
                 return null;
@@ -177,6 +203,7 @@ namespace SanteDB.Rest.WWW
 #else
                 { "env_type", "release" },
 #endif
+                { "xsrf_token", xsrfToken?.Public.Base64UrlEncode() },
                 { "host_type", ApplicationServiceContext.Current.HostType.ToString() }
             });
 
