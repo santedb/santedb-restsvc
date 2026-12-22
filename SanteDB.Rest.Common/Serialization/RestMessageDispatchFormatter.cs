@@ -252,7 +252,6 @@ namespace SanteDB.Rest.Common.Serialization
                                     JsonSerializer jsz = new JsonSerializer()
                                     {
                                         SerializationBinder = new ModelSerializationBinder(),
-                                        TypeNameAssemblyFormatHandling = TypeNameAssemblyFormatHandling.Simple,
                                         TypeNameHandling = TypeNameHandling.All
                                     };
                                     jsz.Converters.Add(new StringEnumConverter());
